@@ -84,7 +84,7 @@ export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) =>
       onClick={(e) => e.stopPropagation()}
     >
       {/* Título + porcentaje */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '7px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '16px' }}>
         <Plane size={14} style={{ color: oscuro ? '#9ED0FF' : '#0ea5e9', flexShrink: 0 }} />
         <span
           style={{
@@ -145,13 +145,13 @@ export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) =>
             position: 'absolute',
             top: '50%',
             transform: 'translate(-50%, -50%)',
-            width: '26px',
-            height: '26px',
+            width: '38px',
+            height: '38px',
             borderRadius: '9999px',
             overflow: 'hidden',
             backgroundColor: oscuro ? '#132033' : '#ffffff',
-            border: `2px solid ${oscuro ? '#9ED0FF' : '#0ea5e9'}`,
-            boxShadow: '0 2px 7px rgba(0,0,0,0.35)',
+            border: `2.5px solid ${oscuro ? '#9ED0FF' : '#0ea5e9'}`,
+            boxShadow: '0 3px 10px rgba(0,0,0,0.4)',
           }}
         >
           <img
@@ -173,7 +173,7 @@ export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) =>
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          marginTop: '7px',
+          marginTop: '18px',
           fontSize: '10px',
           color: colorPie,
           fontWeight: 600,
