@@ -1,34 +1,68 @@
 /**
- * El viaje: sale de Lima el 14 de diciembre y vuelve el 30 de marzo.
+ * El viaje: Lima → Nueva York el 14 de diciembre, y vuelta a Lima el 30 de
+ * marzo. Cada trayecto hace escala en Panamá, así que son cuatro vuelos.
  *
- * Igual que los eventos, todo va en ISO con offset explícito, así la cuenta
- * no depende de la zona horaria del dispositivo. El despegue y el aterrizaje
- * de Lima llevan -05:00; los del destino deben llevar SU propio offset
- * (por ejemplo '+01:00' para España), y la resta sale correcta sola.
+ * Todas las horas van en ISO con offset explícito (-05:00), así la cuenta no
+ * depende de la zona horaria del dispositivo de quien lo abra.
  *
- * ⚠️ HORARIOS PROVISIONALES — cámbialos por los reales de tus vuelos.
- * Es lo único que hay que tocar: el resto se calcula a partir de acá.
+ * ⚠️ LAS HORAS DE DESPEGUE SON LAS REALES DEL ITINERARIO.
+ *    Las de ATERRIZAJE son estimadas (no venían en el itinerario): salen de
+ *    sumar una duración típica a cada vuelo. Si tienes las horas exactas del
+ *    boleto, cámbialas acá y todo lo demás se recalcula solo.
  */
-const IDA_DESPEGUE = '2026-12-14T08:00:00-05:00';
-const IDA_ATERRIZAJE = '2026-12-14T18:00:00-05:00';
-const VUELTA_DESPEGUE = '2027-03-30T06:00:00-05:00';
-const VUELTA_ATERRIZAJE = '2027-03-30T16:00:00-05:00';
+
+export interface Tramo {
+  /** Número de vuelo, p. ej. CM264. */
+  vuelo: string;
+  desde: string;
+  hacia: string;
+  despegue: Date;
+  /** Estimada — ver el aviso de arriba. */
+  aterrizaje: Date;
+}
+
+const t = (vuelo: string, desde: string, hacia: string, despegue: string, aterrizaje: string): Tramo => ({
+  vuelo,
+  desde,
+  hacia,
+  despegue: new Date(despegue),
+  aterrizaje: new Date(aterrizaje),
+});
+
+/** Los cuatro vuelos, en orden. */
+export const ITINERARIO = {
+  ida: [
+    t('CM264', 'Lima', 'Panamá', '2026-12-14T02:35:00-05:00', '2026-12-14T06:00:00-05:00'),
+    t('CM813', 'Panamá', 'Nueva York', '2026-12-14T12:06:00-05:00', '2026-12-14T17:26:00-05:00'),
+  ],
+  vuelta: [
+    t('CM807', 'Nueva York', 'Panamá', '2027-03-30T02:16:00-05:00', '2027-03-30T07:16:00-05:00'),
+    t('CM761', 'Panamá', 'Lima', '2027-03-30T08:13:00-05:00', '2027-03-30T11:43:00-05:00'),
+  ],
+} as const;
 
 export interface Vuelo {
   despegue: Date;
   aterrizaje: Date;
 }
 
+/** Los extremos de cada trayecto: lo que usa la barra. */
 export const VIAJE = {
-  ida: { despegue: new Date(IDA_DESPEGUE), aterrizaje: new Date(IDA_ATERRIZAJE) } as Vuelo,
-  vuelta: { despegue: new Date(VUELTA_DESPEGUE), aterrizaje: new Date(VUELTA_ATERRIZAJE) } as Vuelo,
+  ida: {
+    despegue: ITINERARIO.ida[0].despegue,
+    aterrizaje: ITINERARIO.ida[ITINERARIO.ida.length - 1].aterrizaje,
+  } as Vuelo,
+  vuelta: {
+    despegue: ITINERARIO.vuelta[0].despegue,
+    aterrizaje: ITINERARIO.vuelta[ITINERARIO.vuelta.length - 1].aterrizaje,
+  } as Vuelo,
 };
 
 /**
  * `previo`        : todavía no se va.
- * `volando-ida`   : en el aire, alejándose.
+ * `volando-ida`   : en camino a Nueva York (en el aire o en la escala).
  * `lejos`         : la barra larga, la que de verdad importa.
- * `volando-vuelta`: en el aire, viniendo a Lima.
+ * `volando-vuelta`: en camino a Lima.
  * `en-casa`       : ya aterrizó.
  */
 export type FaseViaje = 'previo' | 'volando-ida' | 'lejos' | 'volando-vuelta' | 'en-casa';
@@ -50,6 +84,10 @@ export interface EstadoViaje {
   restanteMs: number;
   /** Días completos que faltan para volver a pisar Lima. */
   diasParaVolver: number;
+  /** El vuelo en curso, o null si está en tierra. */
+  tramoActual: Tramo | null;
+  /** Esperando la conexión en el aeropuerto, entre un vuelo y el siguiente. */
+  escala: { lugar: string; proximo: Tramo; restanteMs: number } | null;
 }
 
 const DIA_MS = 86_400_000;
@@ -63,58 +101,89 @@ function fraccion(desde: Date, hasta: Date, ahora: number): number {
   return recorte((ahora - desde.getTime()) / total);
 }
 
+/** En cuál de los vuelos de un trayecto está, o en qué escala espera. */
+function ubicarEnTrayecto(tramos: readonly Tramo[], ahora: number) {
+  for (let i = 0; i < tramos.length; i++) {
+    const tramo = tramos[i];
+    if (ahora < tramo.despegue.getTime()) {
+      // Todavía no sale este vuelo: espera en tierra.
+      const anterior = tramos[i - 1];
+      return {
+        tramoActual: null,
+        escala: anterior
+          ? {
+              lugar: anterior.hacia,
+              proximo: tramo,
+              restanteMs: tramo.despegue.getTime() - ahora,
+            }
+          : null,
+      };
+    }
+    if (ahora < tramo.aterrizaje.getTime()) {
+      return { tramoActual: tramo, escala: null };
+    }
+  }
+  return { tramoActual: null, escala: null };
+}
+
 export function getEstadoViaje(ahora: number = Date.now()): EstadoViaje {
   const { ida, vuelta } = VIAJE;
 
-  const diasParaVolver = Math.max(
-    0,
-    Math.ceil((vuelta.aterrizaje.getTime() - ahora) / DIA_MS)
-  );
+  const diasParaVolver = Math.max(0, Math.ceil((vuelta.aterrizaje.getTime() - ahora) / DIA_MS));
 
   // La escala única de la barra: desde que despega hasta que pisa Lima.
   const progreso = fraccion(ida.despegue, vuelta.aterrizaje, ahora);
 
+  const base = { progreso, diasParaVolver, tramoActual: null, escala: null };
+
   if (ahora < ida.despegue.getTime()) {
     return {
+      ...base,
       fase: 'previo',
       progreso: 0,
       progresoVuelo: null,
       restanteMs: ida.despegue.getTime() - ahora,
-      diasParaVolver,
     };
   }
 
   if (ahora < ida.aterrizaje.getTime()) {
+    const donde = ubicarEnTrayecto(ITINERARIO.ida, ahora);
     return {
+      ...base,
+      ...donde,
       fase: 'volando-ida',
-      progreso,
-      progresoVuelo: fraccion(ida.despegue, ida.aterrizaje, ahora),
+      progresoVuelo: donde.tramoActual
+        ? fraccion(donde.tramoActual.despegue, donde.tramoActual.aterrizaje, ahora)
+        : null,
       restanteMs: ida.aterrizaje.getTime() - ahora,
-      diasParaVolver,
     };
   }
 
   if (ahora < vuelta.despegue.getTime()) {
     return {
+      ...base,
       fase: 'lejos',
-      progreso,
       progresoVuelo: null,
       restanteMs: vuelta.aterrizaje.getTime() - ahora,
-      diasParaVolver,
     };
   }
 
   if (ahora < vuelta.aterrizaje.getTime()) {
+    const donde = ubicarEnTrayecto(ITINERARIO.vuelta, ahora);
     return {
+      ...base,
+      ...donde,
       fase: 'volando-vuelta',
-      progreso,
-      progresoVuelo: fraccion(vuelta.despegue, vuelta.aterrizaje, ahora),
+      progresoVuelo: donde.tramoActual
+        ? fraccion(donde.tramoActual.despegue, donde.tramoActual.aterrizaje, ahora)
+        : null,
       restanteMs: vuelta.aterrizaje.getTime() - ahora,
       diasParaVolver: 0,
     };
   }
 
   return {
+    ...base,
     fase: 'en-casa',
     progreso: 1,
     progresoVuelo: null,
@@ -123,7 +192,7 @@ export function getEstadoViaje(ahora: number = Date.now()): EstadoViaje {
   };
 }
 
-/** "3 meses y 12 días", "6 h 20 min", "en 4 min"… según lo que quede. */
+/** "95 días", "6 h 20 min", "4 min"… según lo que quede. */
 export function formatearRestante(ms: number): string {
   if (ms <= 0) return 'ya';
 

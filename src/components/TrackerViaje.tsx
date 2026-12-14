@@ -1,8 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Plane, Heart, Home } from 'lucide-react';
+import { Plane } from 'lucide-react';
 import { useViaje } from '../hooks/useViaje';
-import { formatearRestante, VIAJE } from '../lib/viaje';
+import { formatearRestante, VIAJE, type EstadoViaje } from '../lib/viaje';
 
 interface TrackerViajeProps {
   /** Hay un tema oscuro encendido (navidad, halloween): cambia los colores. */
@@ -10,45 +10,57 @@ interface TrackerViajeProps {
 }
 
 /** Qué dice la barra en cada momento del viaje. */
-function copia(fase: string, restanteMs: number, dias: number) {
+function copia(e: EstadoViaje) {
+  const { fase, restanteMs, diasParaVolver: dias, tramoActual, escala } = e;
+
+  // En pleno trayecto puede estar en el aire o esperando la conexión:
+  // con el itinerario por tramos podemos decir cuál de las dos.
+  if (fase === 'volando-ida' || fase === 'volando-vuelta') {
+    if (tramoActual) {
+      return {
+        titulo: `${tramoActual.vuelo} · aterriza en ${tramoActual.hacia} en ${formatearRestante(
+          (tramoActual.aterrizaje.getTime() - Date.now()) || 0
+        )}`,
+        pie: `${tramoActual.desde} → ${tramoActual.hacia}`,
+      };
+    }
+    if (escala) {
+      return {
+        titulo: `En ${escala.lugar} · ${escala.proximo.vuelo} sale en ${formatearRestante(
+          escala.restanteMs
+        )}`,
+        pie: `rumbo a ${escala.proximo.hacia}`,
+      };
+    }
+    return {
+      titulo: `En camino · ${formatearRestante(restanteMs)}`,
+      pie: 'buen viaje',
+    };
+  }
+
   switch (fase) {
     case 'previo':
       return {
         titulo: `Faltan ${formatearRestante(restanteMs)} para el viaje`,
         pie: 'y después, la cuenta para volver',
-        icono: 'avion' as const,
-      };
-    case 'volando-ida':
-      return {
-        titulo: `En el aire · aterriza en ${formatearRestante(restanteMs)}`,
-        pie: 'buen vuelo',
-        icono: 'avion' as const,
       };
     case 'lejos':
       return {
         titulo: `Faltan ${dias} ${dias === 1 ? 'día' : 'días'} para volver a verte`,
         pie: 'la barra se llena sola, cada día un poquito',
-        icono: 'corazon' as const,
-      };
-    case 'volando-vuelta':
-      return {
-        titulo: `Ya viene · llega a Lima en ${formatearRestante(restanteMs)}`,
-        pie: 'casi casi',
-        icono: 'avion' as const,
       };
     default:
-      return { titulo: 'Ya está en Lima', pie: 'misión cumplida', icono: 'casa' as const };
+      return { titulo: 'Ya está en Lima', pie: 'misión cumplida' };
   }
 }
 
 export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) => {
-  const { fase, progreso, restanteMs, diasParaVolver } = useViaje();
-  const { titulo, pie, icono } = copia(fase, restanteMs, diasParaVolver);
+  const estado = useViaje();
+  const { fase, progreso } = estado;
+  const { titulo, pie } = copia(estado);
 
   const enVuelo = fase === 'volando-ida' || fase === 'volando-vuelta';
   const pct = Math.round(progreso * 100);
-
-  const Icono = icono === 'avion' ? Plane : icono === 'corazon' ? Heart : Home;
 
   const colorTexto = oscuro ? 'rgba(255, 246, 232, 0.95)' : '#334155';
   const colorPie = oscuro ? 'rgba(255, 246, 232, 0.6)' : '#94a3b8';
@@ -73,14 +85,7 @@ export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) =>
     >
       {/* Título + porcentaje */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '7px' }}>
-        <Icono
-          size={14}
-          style={{
-            color: oscuro ? '#9ED0FF' : '#0ea5e9',
-            fill: icono === 'corazon' ? (oscuro ? '#9ED0FF' : '#0ea5e9') : 'none',
-            flexShrink: 0,
-          }}
-        />
+        <Plane size={14} style={{ color: oscuro ? '#9ED0FF' : '#0ea5e9', flexShrink: 0 }} />
         <span
           style={{
             flex: 1,
@@ -140,22 +145,24 @@ export const TrackerViaje: React.FC<TrackerViajeProps> = ({ oscuro = false }) =>
             position: 'absolute',
             top: '50%',
             transform: 'translate(-50%, -50%)',
-            width: '20px',
-            height: '20px',
+            width: '26px',
+            height: '26px',
             borderRadius: '9999px',
+            overflow: 'hidden',
             backgroundColor: oscuro ? '#132033' : '#ffffff',
             border: `2px solid ${oscuro ? '#9ED0FF' : '#0ea5e9'}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+            boxShadow: '0 2px 7px rgba(0,0,0,0.35)',
           }}
         >
-          <Icono
-            size={10}
+          <img
+            src="/assets/gatito.png"
+            alt=""
             style={{
-              color: oscuro ? '#9ED0FF' : '#0ea5e9',
-              fill: icono === 'corazon' ? (oscuro ? '#9ED0FF' : '#0ea5e9') : 'none',
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              borderRadius: '9999px',
+              display: 'block',
             }}
           />
         </motion.div>

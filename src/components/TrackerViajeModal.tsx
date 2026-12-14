@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plane } from 'lucide-react';
 import { TrackerViaje } from './TrackerViaje';
-import { VIAJE } from '../lib/viaje';
+import { ITINERARIO } from '../lib/viaje';
 
 interface TrackerViajeModalProps {
   isOpen: boolean;
@@ -141,64 +141,89 @@ export const TrackerViajeModal: React.FC<TrackerViajeModalProps> = ({ isOpen, on
               <TrackerViaje oscuro />
             </div>
 
-            {/* Los dos vuelos, en claro */}
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                marginTop: '18px',
-              }}
-            >
-              {[
-                { rotulo: 'Se va', v: VIAJE.ida.despegue, giro: -38 },
-                { rotulo: 'Vuelve', v: VIAJE.vuelta.aterrizaje, giro: 38 },
-              ].map(({ rotulo, v, giro }) => (
-                <div
-                  key={rotulo}
-                  style={{
-                    flex: 1,
-                    padding: '12px 10px',
-                    borderRadius: '14px',
-                    backgroundColor: 'rgba(255,255,255,0.05)',
-                    border: '1px solid rgba(150, 210, 255, 0.16)',
-                    textAlign: 'center',
-                  }}
-                >
-                  <Plane
-                    size={15}
-                    style={{
-                      color: '#9ED0FF',
-                      transform: `rotate(${giro}deg)`,
-                      marginBottom: '5px',
-                    }}
-                  />
+            {/* El itinerario completo: cuatro vuelos con escala en Panamá */}
+            <div style={{ marginTop: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {([
+                { rotulo: 'Ida', tramos: ITINERARIO.ida },
+                { rotulo: 'Vuelta', tramos: ITINERARIO.vuelta },
+              ] as const).map(({ rotulo, tramos }) => (
+                <div key={rotulo}>
                   <div
                     style={{
                       fontSize: '10px',
                       fontWeight: 800,
-                      letterSpacing: '0.08em',
+                      letterSpacing: '0.09em',
                       textTransform: 'uppercase',
-                      color: 'rgba(158, 208, 255, 0.75)',
+                      color: 'rgba(158, 208, 255, 0.72)',
+                      marginBottom: '7px',
                     }}
                   >
-                    {rotulo}
+                    {rotulo} · {fecha(tramos[0].despegue)}
                   </div>
-                  <div
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      color: 'rgba(255,255,255,0.92)',
-                      marginTop: '3px',
-                      lineHeight: 1.3,
-                    }}
-                  >
-                    {fecha(v)}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)', marginTop: '2px' }}>
-                    {hora(v)}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {tramos.map((tr) => (
+                      <div
+                        key={tr.vuelo}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '9px 11px',
+                          borderRadius: '12px',
+                          backgroundColor: 'rgba(255,255,255,0.05)',
+                          border: '1px solid rgba(150, 210, 255, 0.16)',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            color: '#9ED0FF',
+                            fontFamily: 'monospace',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {tr.vuelo}
+                        </span>
+                        <span
+                          style={{
+                            flex: 1,
+                            fontSize: '12.5px',
+                            color: 'rgba(255,255,255,0.9)',
+                            lineHeight: 1.3,
+                          }}
+                        >
+                          {tr.desde} <span style={{ opacity: 0.45 }}>→</span> {tr.hacia}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            color: 'rgba(255,255,255,0.75)',
+                            fontFamily: 'monospace',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {hora(tr.despegue)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
+
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: '10px',
+                  color: 'rgba(255,255,255,0.38)',
+                  textAlign: 'center',
+                  lineHeight: 1.4,
+                }}
+              >
+                Horas de salida en GMT-5
+              </p>
             </div>
           </motion.div>
         </motion.div>
